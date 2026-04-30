@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Secure Document Viewer</title>
+    <link rel="stylesheet" href="bootstrap.min.css">
+    <link rel="stylesheet" href="premium.css">
+    <!-- Load Offline PDF.js with cache buster -->
+    <script src="pdf.api.2.16.js"></script>
+    <style>
+        body {
+            background-color: #333;
+            color: #fff;
+            margin: 0;
+            overflow-y: auto;
+            text-align: center;
+        }
+
+        /* Print blocking is dynamically injected based on Role */
+        @media print {
+            @page {
+                margin: 0; /* Removes browser headers and footers */
+            }
+            .secure-toolbar, .toolbar-spacer {
+                display: none !important;
+            }
+            body {
+                background-color: white !important;
+                margin: 0 !important;
+                padding: 0 !important;
+            }
+            .pdf-page-canvas {
+                box-shadow: none !important;
+                margin: 0 auto 20px auto !important;
+            }
+        }
+
+        #pdf-viewer-container {
+            margin: 20px auto;
+            padding-bottom: 50px;
+        }
+
+        .pdf-page-canvas {
+            box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+            margin-bottom: 20px;
+            background-color: white;
+            max-width: 100%;
+        }
+
+        .secure-toolbar {
+            position: fixed;
+            top: 0;
+            width: 100%;
+            background: rgba(0,0,0,0.8);
+            padding: 10px;
+            z-index: 1000;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            backdrop-filter: blur(10px);
+        }
+        
+        .toolbar-spacer {
+            height: 60px;
+        }
+    </style>
+</head>
+<body oncontextmenu="return false;" onselectstart="return false;" ondragstart="return false;">
+
+    <div class="secure-toolbar shadow-sm" id="main-toolbar">
+        <button class="btn btn-sm btn-outline-light" onclick="window.close()">Close Viewer</button>
+        <span class="fw-bold" id="view-title">Secure Read-Only View</span>
+        <span id="page_count" class="badge bg-secondary">Loading...</span>
+    </div>
+    
+    <div class="toolbar-spacer"></div>
+
+    <div class="container">
+        <div id="pdf-viewer-container">
+            <!-- Canvases will be injected here -->
+        </div>
+    </div>
+
+    <script>
+        // Set worker path dynamically with absolute path and cache buster
+        pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.2.16.min.js';
+
+        const token = window.localStorage.getItem('jwtToken');
+        if (!token) {
+            alert("Unauthorized. Please log in.");
+            window.location.replace('index.html');
+        }
+
+        let userRole = 'user';
+        try {
+            const payload = JSON.parse(window.atob(token.split('.')[1]));
+            userRole = payload.role || payload['http://schemas.microsoft.com/ws/2008/06/identity/claims/role'] || 'user';
+        } catch(e) {}
+
+        if (userRole !== 'admin') {
+            document.getElementById('view-title').textContent = "Secure Read-Only View (Downloading Disabled)";
+            
+            // Keyboard Shortcut Blocking (Ctrl+P, Ctrl+S)
+            document.addEventListener('keydown', function(e) {
+                if (e.ctrlKey || e.metaKey) {
+                    switch (String.fromCharCode(e.which).toLowerCase()) {
+                        case 's':
+                        case 'p':
+                            e.preventDefault();
+                            alert("Saving and Printing are disabled for this document.");
+                            break;
+                    }
+                }
+            });
+
+            // Inject CSS to block printing
+            const style = document.createElement('style');
+            style.innerHTML = '@media print { html, body { display: none !important; visibility: hidden !important; } }';
+            document.head.appendChild(style);
+        } else {
+            document.getElementById('view-title').textContent = "Admin View";
+            const toolbar = document.getElementById('main-toolbar');
+            
+            const downloadBtn = document.createElement('button');
+            downloadBtn.className = 'btn btn-sm btn-primary ms-2';
+            downloadBtn.textContent = 'Download Original';
+            downloadBtn.onclick = function() {
+                fetch('/api/files/download?fileName=' + fileName, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                }).then(res => res.blob()).then(blob => {
+                    const a = document.createElement('a');
+                    a.href = URL.createObjectURL(blob);
+                    a.download = fileName;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                });
+            };
+            
+            const printBtn = document.createElement('button');
+            printBtn.className = 'btn btn-sm btn-info ms-2 text-white';
+            printBtn.textContent = 'Native Print';
+            printBtn.onclick = function() {
+                printBtn.textContent = 'Preparing...';
+                fetch('/api/files/download?fileName=' + fileName, {
+                    headers: { 'Authorization': 'Bearer ' + token }
+                }).then(res => res.blob()).then(blob => {
+                    printBtn.textContent = 'Native Print';
+                    const blobUrl = URL.createObjectURL(new Blob([blob], {type: 'application/pdf'}));
+                    window.open(blobUrl, '_blank');
+                });
+            };
+            
+            toolbar.insertBefore(downloadBtn, document.getElementById('page_count'));
+            toolbar.insertBefore(printBtn, document.getElementById('page_count'));
+        }
+
+        const urlParams = new URLSearchParams(window.location.search);
+        const fileName = urlParams.get('file');
+
+        if (!fileName) {
+            alert("No file specified.");
+            window.close();
+        }
+
+        // Use query string to avoid IIS static file extension blocking
+        const url = '/api/files/download?fileName=' + fileName;
+
+        var pdfDoc = null;
+        const container = document.getElementById('pdf-viewer-container');
+        const pageCountSpan = document.getElementById('page_count');
+
+        // Asynchronously downloads PDF securely
+        pdfjsLib.getDocument({
+            url: url,
+            httpHeaders: {
+                'Authorization': 'Bearer ' + token
+            }
+        }).promise.then(function(pdfDoc_) {
+            pdfDoc = pdfDoc_;
+            pageCountSpan.textContent = "Pages: " + pdfDoc.numPages;
+
+            // Render all pages in a scrollable list
+            for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
+                renderPage(pageNum);
+            }
+        }).catch(function(err) {
+            alert("PDF Engine Error: " + (err.message || JSON.stringify(err)));
+        });
+
+        function renderPage(num) {
+            pdfDoc.getPage(num).then(function(page) {
+                var viewport = page.getViewport({scale: 1.5});
+
+                // Create canvas for this page
+                var canvas = document.createElement('canvas');
+                canvas.className = 'pdf-page-canvas';
+                var ctx = canvas.getContext('2d');
+                canvas.height = viewport.height;
+                canvas.width = viewport.width;
+
+                container.appendChild(canvas);
+
+                // Render PDF page into canvas context
+                var renderContext = {
+                    canvasContext: ctx,
+                    viewport: viewport
+                };
+                page.render(renderContext);
+            });
+        }
+    </script>
+</body>
+</html>

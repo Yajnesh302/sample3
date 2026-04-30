@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="FileShareApp">
+<head>
+    <meta charset="UTF-8">
+    <title>User Dashboard</title>
+    <link rel="stylesheet" href="bootstrap.min.css">
+    <link rel="stylesheet" href="premium.css">
+</head>
+<body class="bg-light" ng-controller="UserController" style="display: none;">
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-primary mb-4 shadow-sm">
+    <div class="container">
+        <a class="navbar-brand" href="#">File Share Portal</a>
+        <div class="d-flex align-items-center">
+            <form class="d-flex me-4 shadow-sm" ng-submit="doSearch()">
+                <input type="text" class="form-control border-0 bg-white" placeholder="Search files & folders..." style="border-radius: 8px 0 0 8px; width: 300px;" ng-model="searchQuery" ng-change="doSearch()" ng-model-options="{ debounce: 300 }">
+                <button type="submit" class="btn btn-light border-0" style="border-radius: 0 8px 8px 0">🔍</button>
+            </form>
+            <span class="navbar-text me-3 text-white fw-bold">Welcome, {{username}}</span>
+            <button class="btn btn-sm btn-outline-light" ng-click="logout()">Logout</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container mt-4 fade-in-up">
+    <div class="row">
+        <!-- Folders View -->
+        <div class="col-md-4">
+            <div class="card shadow-sm mb-3 border-0">
+                <div class="card-header bg-white border-bottom">
+                    <h5 class="mb-0 text-primary">Folders</h5>
+                </div>
+                <div class="card-body p-0">
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item folder-item d-flex align-items-center" 
+                            ng-repeat="folder in folders" 
+                            ng-click="selectFolder(folder)"
+                            ng-class="{'folder-active': selectedFolder.id === folder.id}">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="folder-icon me-2" style="width: 24px; height: 24px; min-width: 24px; flex-shrink: 0;" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                            <span class="text-truncate fw-bold w-100">{{folder.name}}</span>
+                        </li>
+                        <li class="list-group-item text-muted text-center" ng-if="folders.length === 0">
+                            No folders available.
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Content Area -->
+        <div class="col-md-8">
+            <!-- Search Results View -->
+            <div class="card shadow-sm border-0 fade-in-up mb-4" ng-show="isSearching">
+                <div class="card-header bg-white border-bottom d-flex justify-content-between align-items-center">
+                    <h5 class="mb-0">Search Results for: <strong>{{searchQueryStr}}</strong></h5>
+                    <button class="btn btn-sm btn-outline-secondary" ng-click="isSearching = false">Close Search</button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="p-3 bg-light fw-bold border-bottom text-primary">Folders Found</div>
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item folder-item d-flex align-items-center" 
+                            ng-repeat="folder in searchResults.folders" 
+                            ng-click="selectFolder(folder); isSearching = false;">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="folder-icon me-2" style="width: 24px; height: 24px; min-width: 24px; flex-shrink: 0;" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                            <span class="fw-bold">{{folder.name}}</span>
+                        </li>
+                        <li class="list-group-item text-center text-muted" ng-if="searchResults.folders.length === 0">No folders match.</li>
+                    </ul>
+
+                    <div class="p-3 bg-light fw-bold border-top border-bottom text-primary">Files Found</div>
+                    <table class="table table-hover mb-0">
+                        <tbody>
+                            <tr ng-repeat="file in searchResults.files">
+                                <td class="px-4 py-3 align-middle">
+                                    <div class="d-flex align-items-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="file-icon" style="width: 20px; height: 20px; min-width: 20px; flex-shrink: 0;" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                        <div>
+                                            <div class="fw-medium text-dark">{{file.fileName}}</div>
+                                            <div class="text-muted" style="font-size: 0.8em;">In folder: <strong>{{file.folderName}}</strong></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-end px-4 align-middle">
+                                    <a ng-href="view.html?file={{file.savedName}}" target="_blank" class="btn btn-sm btn-primary shadow-sm">Secure View</a>
+                                </td>
+                            </tr>
+                            <tr ng-if="searchResults.files.length === 0">
+                                <td colspan="2" class="text-center text-muted py-3">No files match.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card shadow-sm border-0 fade-in-up" ng-show="!isSearching && selectedFolder">
+                <div class="card-header bg-white border-bottom">
+                    <h5 class="mb-0">Files in <strong>{{selectedFolder.name}}</strong></h5>
+                </div>
+                <div class="card-body p-0">
+                    <table class="table table-hover mb-0">
+                        <thead class="bg-light">
+                            <tr>
+                                <th class="border-0 px-4">Filename</th>
+                                <th class="border-0 text-end px-4">Action</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr ng-repeat="file in files">
+                                <td class="px-4 align-middle">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="file-icon" style="width: 20px; height: 20px; min-width: 20px; flex-shrink: 0;" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                    <span class="fw-medium">{{file.fileName}}</span>
+                                </td>
+                                <td class="text-end px-4">
+                                    <a ng-href="view.html?file={{file.savedName}}" target="_blank" class="btn btn-sm btn-outline-primary shadow-sm">
+                                        Secure View
+                                    </a>
+                                </td>
+                            </tr>
+                            <tr ng-if="files.length === 0">
+                                <td colspan="2" class="text-center text-muted py-4">No files shared yet.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="text-center mt-5 fade-in-up" ng-show="!isSearching && !selectedFolder">
+                <h4 class="text-muted">Select a folder to view shared files.</h4>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="angular.min.js"></script>
+<script src="app.js"></script>
+<script>
+    app.controller("UserController", function($scope, $http, $window, AuthService, API_URL, STATIC_URL) {
+        if (!AuthService.isLoggedIn() || AuthService.getRole() !== 'user') {
+            $window.location.replace('index.html');
+            return;
+        }
+        document.body.style.display = 'block';
+
+        $scope.username = AuthService.getUsername() || 'User';
+        $scope.folders = [];
+        $scope.files = [];
+        $scope.selectedFolder = null;
+        $scope.staticUrl = STATIC_URL;
+
+        // Search Variables
+        $scope.searchQuery = '';
+        $scope.searchQueryStr = '';
+        $scope.isSearching = false;
+        $scope.searchResults = { folders: [], files: [] };
+
+        $scope.doSearch = function() {
+            if (!$scope.searchQuery || !$scope.searchQuery.trim()) {
+                $scope.isSearching = false;
+                return;
+            }
+            $scope.searchQueryStr = $scope.searchQuery;
+            $http.get(API_URL + "files/search?q=" + encodeURIComponent($scope.searchQuery)).then(function(res) {
+                $scope.searchResults = res.data;
+                $scope.isSearching = true;
+                $scope.selectedFolder = null;
+            });
+        };
+
+        $scope.logout = function() { AuthService.logout(); };
+
+        $scope.loadFolders = function() {
+            $http.get(API_URL + "files/folders").then(function(res) {
+                $scope.folders = res.data;
+            });
+        };
+
+        $scope.selectFolder = function(folder) {
+            $scope.selectedFolder = folder;
+            $scope.isSearching = false;
+            $http.get(API_URL + "files/folders/" + folder.id + "/files").then(function(res) {
+                $scope.files = res.data;
+            });
+        };
+
+        $scope.loadFolders();
+    });
+</script>
+</body>
+</html>

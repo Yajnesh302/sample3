@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="FileShareApp">
+<head>
+    <meta charset="UTF-8">
+    <title>Offline File Share - Login</title>
+    <!-- Use local Bootstrap file -->
+    <link rel="stylesheet" href="bootstrap.min.css">
+    <link rel="stylesheet" href="premium.css">
+</head>
+<body class="bg-light" style="display: none;">
+
+<div class="container mt-5" ng-controller="LoginController">
+    <div class="row justify-content-center">
+        <div class="col-md-5">
+            <div class="card shadow-sm fade-in-up">
+                <div class="card-header bg-primary text-white text-center">
+                    <h4 class="mb-0 py-2">Secure Login</h4>
+                </div>
+                <div class="card-body">
+                    <div class="alert alert-danger" ng-if="errorMessage">{{errorMessage}}</div>
+                    <form ng-submit="doLogin()">
+                        <div class="mb-3">
+                            <label class="form-label">Username</label>
+                            <input type="text" class="form-control" ng-model="credentials.username" required>
+                        </div>
+                        <div class="mb-3">
+                            <label class="form-label">Password</label>
+                            <input type="password" class="form-control" ng-model="credentials.password" required>
+                        </div>
+                        <button type="submit" class="btn btn-primary w-100">Login</button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Use local AngularJS file -->
+<script src="angular.min.js"></script>
+<script src="app.js"></script>
+<script>
+    app.controller("LoginController", function($scope, $window, AuthService) {
+        document.body.style.display = 'block';
+        $scope.credentials = { username: '', password: '' };
+        $scope.errorMessage = "";
+
+        if (AuthService.isLoggedIn()) {
+            var role = AuthService.getRole();
+            if (role) {
+                redirectBasedOnRole(role);
+            } else {
+                AuthService.logout();
+            }
+        }
+
+        $scope.doLogin = function() {
+            AuthService.login($scope.credentials.username, $scope.credentials.password)
+                .then(function(response) {
+                    // Save Token and Role
+                    $window.localStorage.setItem('jwtToken', response.data.token);
+                    
+                    redirectBasedOnRole(response.data.role);
+                })
+                .catch(function(error) {
+                    $scope.errorMessage = "Invalid username or password.";
+                });
+        };
+
+        function redirectBasedOnRole(role) {
+            if (role === 'admin') {
+                $window.location.href = 'admin.html';
+            } else {
+                $window.location.href = 'user.html';
+            }
+        }
+    });
+</script>
+</body>
+</html>

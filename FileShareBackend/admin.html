@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="en" ng-app="FileShareApp">
+<head>
+    <meta charset="UTF-8">
+    <title>Admin Dashboard</title>
+    <link rel="stylesheet" href="bootstrap.min.css">
+    <link rel="stylesheet" href="premium.css">
+</head>
+<body class="bg-light" ng-controller="AdminController" style="display: none;">
+
+<!-- Navbar -->
+<nav class="navbar navbar-expand-lg navbar-dark bg-dark mb-4">
+    <div class="container">
+        <a class="navbar-brand" href="#">Admin Portal</a>
+        <div class="d-flex align-items-center">
+            <form class="d-flex me-4 shadow-sm" ng-submit="doSearch()">
+                <input type="text" class="form-control border-0 bg-white" placeholder="Search files & folders..." style="border-radius: 8px 0 0 8px; width: 300px;" ng-model="searchQuery" ng-change="doSearch()" ng-model-options="{ debounce: 300 }">
+                <button type="submit" class="btn btn-light border-0" style="border-radius: 0 8px 8px 0">🔍</button>
+            </form>
+            <span class="navbar-text me-3 text-white fw-bold">Welcome, Admin</span>
+            <button class="btn btn-sm btn-outline-light" ng-click="logout()">Logout</button>
+        </div>
+    </div>
+</nav>
+
+<div class="container mt-4 fade-in-up">
+    <div class="row">
+        <!-- Folders View -->
+        <div class="col-md-4">
+            <div class="card shadow-sm mb-3">
+                <div class="card-header bg-primary text-white">Folders</div>
+                <div class="card-body">
+                    <form ng-submit="createFolder()" class="mb-3 d-flex">
+                        <input type="text" class="form-control form-control-sm me-2" placeholder="New Folder Name" ng-model="newFolder.name" required>
+                        <button type="submit" class="btn btn-sm btn-success me-2">Create</button>
+                        <button type="button" class="btn btn-sm btn-info text-white text-nowrap" onclick="document.getElementById('folderUploadInput').click()">Upload Folder</button>
+                    </form>
+                    <input type="file" id="folderUploadInput" class="d-none" webkitdirectory directory multiple onchange="angular.element(this).scope().triggerFolderUpload(this)">
+                    
+                    <ul class="list-group">
+                        <li class="list-group-item d-flex justify-content-between align-items-center folder-item" 
+                            ng-repeat="folder in folders" 
+                            ng-click="selectFolder(folder)"
+                            ng-class="{'folder-active': selectedFolder.id === folder.id}">
+                            <div class="d-flex align-items-center">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="folder-icon me-2" style="width: 24px; height: 24px; min-width: 24px; flex-shrink: 0;" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                                <span class="text-truncate fw-bold w-100" style="max-width: 130px;">{{folder.name}}</span>
+                            </div>
+                            <div>
+                                <button class="btn btn-sm btn-warning py-0 px-2 text-white" ng-click="renameFolder(folder); $event.stopPropagation();">Edit</button>
+                                <button class="btn btn-sm btn-danger py-0 px-2" ng-click="deleteFolder(folder.id); $event.stopPropagation();">X</button>
+                            </div>
+                        </li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+
+        <!-- Content Area -->
+        <div class="col-md-8">
+            <!-- Search Results View -->
+            <div class="card shadow-sm fade-in-up mb-4" ng-show="isSearching">
+                <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+                    <span>Search Results for: <strong>{{searchQueryStr}}</strong></span>
+                    <button class="btn btn-sm btn-outline-light" ng-click="isSearching = false">Close Search</button>
+                </div>
+                <div class="card-body p-0">
+                    <div class="p-3 bg-light fw-bold border-bottom text-muted">Folders Found</div>
+                    <ul class="list-group list-group-flush">
+                        <li class="list-group-item folder-item d-flex align-items-center" 
+                            ng-repeat="folder in searchResults.folders" 
+                            ng-click="selectFolder(folder); isSearching = false;">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="folder-icon me-2" style="width: 24px; height: 24px; min-width: 24px; flex-shrink: 0;" viewBox="0 0 24 24" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>
+                            <span class="fw-bold">{{folder.name}}</span>
+                        </li>
+                        <li class="list-group-item text-center text-muted" ng-if="searchResults.folders.length === 0">No folders match.</li>
+                    </ul>
+
+                    <div class="p-3 bg-light fw-bold border-top border-bottom text-muted">Files Found</div>
+                    <table class="table table-hover mb-0">
+                        <tbody>
+                            <tr ng-repeat="file in searchResults.files">
+                                <td class="px-4 py-3 align-middle">
+                                    <div class="d-flex align-items-center">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="file-icon" style="width: 20px; height: 20px; min-width: 20px; flex-shrink: 0;" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                        <div>
+                                            <div class="fw-medium text-dark">{{file.fileName}}</div>
+                                            <div class="text-muted" style="font-size: 0.8em;">In folder: <strong>{{file.folderName}}</strong></div>
+                                        </div>
+                                    </div>
+                                </td>
+                                <td class="text-end px-4 align-middle">
+                                    <a ng-href="view.html?file={{file.savedName}}" target="_blank" class="btn btn-sm btn-outline-primary shadow-sm me-2">View</a>
+                                    <button class="btn btn-sm btn-danger" ng-click="deleteFile(file.id); isSearching = false">Delete</button>
+                                </td>
+                            </tr>
+                            <tr ng-if="searchResults.files.length === 0">
+                                <td colspan="2" class="text-center text-muted py-3">No files match.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="card shadow-sm fade-in-up" ng-show="!isSearching && selectedFolder">
+                <div class="card-header bg-secondary text-white d-flex justify-content-between align-items-center">
+                    <span>Contents of: <strong>{{selectedFolder.name}}</strong></span>
+                    <div>
+                        <!-- File Upload Native Input handling -->
+                        <input type="file" id="fileInput" class="d-none" onchange="angular.element(this).scope().triggerUpload(this)">
+                        <button class="btn btn-sm btn-light" onclick="document.getElementById('fileInput').click()">+ Upload File</button>
+                    </div>
+                </div>
+                <div class="card-body">
+                    <table class="table table-hover">
+                        <thead>
+                            <tr>
+                                <th>File Name</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr ng-repeat="file in files">
+                                <td>
+                                    <a ng-href="view.html?file={{file.savedName}}" target="_blank" class="file-link">
+                                        <svg xmlns="http://www.w3.org/2000/svg" class="file-icon" style="width: 20px; height: 20px; min-width: 20px; flex-shrink: 0;" viewBox="0 0 24 24"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"></path><polyline points="13 2 13 9 20 9"></polyline></svg>
+                                        {{file.fileName}}
+                                    </a>
+                                </td>
+                                <td>
+                                    <button class="btn btn-sm btn-warning text-white me-2" ng-click="renameFile(file)">Edit</button>
+                                    <button class="btn btn-sm btn-danger" ng-click="deleteFile(file.id)">Delete</button>
+                                </td>
+                            </tr>
+                            <tr ng-if="files.length === 0">
+                                <td colspan="2" class="text-center text-muted">No files in this folder.</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <div class="alert alert-info text-center mt-4 fade-in-up" ng-show="!isSearching && !selectedFolder">
+                Select a folder on the left to view and upload files.
+            </div>
+        </div>
+    </div>
+</div>
+
+<script src="angular.min.js"></script>
+<script src="app.js"></script>
+<script>
+    app.controller("AdminController", function($scope, $http, $window, AuthService, API_URL, STATIC_URL, Dialog) {
+        if (!AuthService.isLoggedIn() || AuthService.getRole() !== 'admin') {
+            $window.location.replace('index.html');
+            return;
+        }
+        document.body.style.display = 'block';
+
+        $scope.folders = [];
+        $scope.files = [];
+        $scope.selectedFolder = null;
+        $scope.newFolder = { name: '' };
+        $scope.staticUrl = STATIC_URL;
+
+        // Search Variables
+        $scope.searchQuery = '';
+        $scope.searchQueryStr = '';
+        $scope.isSearching = false;
+        $scope.searchResults = { folders: [], files: [] };
+
+        $scope.doSearch = function() {
+            if (!$scope.searchQuery || !$scope.searchQuery.trim()) {
+                $scope.isSearching = false;
+                return;
+            }
+            $scope.searchQueryStr = $scope.searchQuery;
+            $http.get(API_URL + "files/search?q=" + encodeURIComponent($scope.searchQuery)).then(function(res) {
+                $scope.searchResults = res.data;
+                $scope.isSearching = true;
+                $scope.selectedFolder = null;
+            });
+        };
+
+        $scope.logout = function() { AuthService.logout(); };
+
+        $scope.loadFolders = function() {
+            $http.get(API_URL + "files/folders").then(function(res) {
+                $scope.folders = res.data;
+            });
+        };
+
+        $scope.createFolder = function() {
+            $http.post(API_URL + "files/folders", $scope.newFolder).then(function(res) {
+                $scope.newFolder.name = '';
+                $scope.loadFolders();
+            }).catch(function(err) {
+                Dialog.alert(err.data || "Error creating folder");
+            });
+        };
+
+        $scope.deleteFolder = function(id) {
+            Dialog.confirm("Are you sure? This deletes the folder and ALL files inside it!").then(function(confirmed) {
+                if(confirmed) {
+                    $http.delete(API_URL + "files/folders/" + id).then(function() {
+                        if($scope.selectedFolder && $scope.selectedFolder.id === id) {
+                            $scope.selectedFolder = null;
+                            $scope.files = [];
+                        }
+                        $scope.loadFolders();
+                    });
+                }
+            });
+        };
+
+        $scope.selectFolder = function(folder) {
+            $scope.selectedFolder = folder;
+            $scope.isSearching = false;
+            $scope.loadFiles(folder.id);
+        };
+
+        $scope.loadFiles = function(folderId) {
+            $http.get(API_URL + "files/folders/" + folderId + "/files").then(function(res) {
+                $scope.files = res.data;
+            });
+        };
+
+        $scope.triggerUpload = function(input) {
+            if (input.files && input.files[0] && $scope.selectedFolder) {
+                var file = input.files[0];
+                if (!file.name.toLowerCase().endsWith('.pdf')) {
+                    Dialog.alert("Only PDF files are allowed.");
+                    input.value = null;
+                    return;
+                }
+                var fd = new FormData();
+                fd.append('file', file);
+                
+                $http.post(API_URL + "files/folders/" + $scope.selectedFolder.id + "/upload", fd, {
+                    transformRequest: angular.identity,
+                    headers: {'Content-Type': undefined}
+                }).then(function() {
+                    $scope.loadFiles($scope.selectedFolder.id);
+                    input.value = null; // reset input
+                });
+            }
+        };
+
+        $scope.deleteFile = function(id) {
+            Dialog.confirm("Delete this file?").then(function(confirmed) {
+                if(confirmed) {
+                    $http.delete(API_URL + "files/files/" + id).then(function() {
+                        $scope.loadFiles($scope.selectedFolder.id);
+                    });
+                }
+            });
+        };
+
+        $scope.renameFolder = function(folder) {
+            Dialog.prompt("Enter new folder name:", folder.name).then(function(newName) {
+                if (newName && newName.trim() !== "" && newName !== folder.name) {
+                    $http.put(API_URL + "files/folders/" + folder.id, { name: newName }).then(function() {
+                        $scope.loadFolders();
+                        if ($scope.selectedFolder && $scope.selectedFolder.id === folder.id) {
+                            $scope.selectedFolder.name = newName;
+                        }
+                    }).catch(function(err) {
+                        Dialog.alert(err.data || "Error renaming folder");
+                    });
+                }
+            });
+        };
+
+        $scope.renameFile = function(file) {
+            Dialog.prompt("Enter new file name (with extension):", file.fileName).then(function(newName) {
+                if (newName && newName.trim() !== "" && newName !== file.fileName) {
+                    $http.put(API_URL + "files/files/" + file.id, { fileName: newName }).then(function() {
+                        $scope.loadFiles($scope.selectedFolder.id);
+                    }).catch(function(err) {
+                        Dialog.alert(err.data || "Error renaming file");
+                    });
+                }
+            });
+        };
+
+        $scope.triggerFolderUpload = function(input) {
+            if (input.files && input.files.length > 0) {
+                var pathParts = input.files[0].webkitRelativePath.split('/');
+                var folderNameToCreate = pathParts[0];
+
+                if (!folderNameToCreate) {
+                    Dialog.alert("Could not detect folder name. Make sure you use a modern browser.");
+                    input.value = null;
+                    return;
+                }
+
+                var filesArray = Array.from(input.files).filter(function(f) {
+                    return f.name.toLowerCase().endsWith('.pdf');
+                });
+
+                if (filesArray.length === 0) {
+                    Dialog.alert("Upload cancelled: No PDF files were found in this folder.");
+                    input.value = null;
+                    return;
+                }
+
+                var sampleNames = filesArray.slice(0, 5).map(function(f) { return f.name; }).join('<br>📄 ');
+                if (filesArray.length > 5) {
+                    sampleNames += '<br><span class="text-muted text-sm">...and ' + (filesArray.length - 5) + ' more files.</span>';
+                }
+                
+                var message = "You selected the folder <strong>" + folderNameToCreate + "</strong>.<br>Found " + filesArray.length + " PDF file(s):<br><br><div class='text-start text-dark bg-white p-3 rounded border shadow-sm my-2' style='font-size: 0.9em; max-height: 150px; overflow-y: auto;'>📄 " + sampleNames + "</div><br>Upload these PDFs?";
+
+                Dialog.confirm(message).then(function(confirmed) {
+                    if (!confirmed) {
+                        input.value = null;
+                        return;
+                    }
+
+                    $http.post(API_URL + "files/folders", { name: folderNameToCreate }).then(function(res) {
+                        var newFolderId = res.data.id;
+                        $scope.loadFolders();
+                        
+                        var uploadCount = 0;
+
+                        filesArray.forEach(function(file) {
+                            var fd = new FormData();
+                            fd.append('file', file);
+                            
+                            $http.post(API_URL + "files/folders/" + newFolderId + "/upload", fd, {
+                                transformRequest: angular.identity,
+                                headers: {'Content-Type': undefined}
+                            }).then(function() {
+                                uploadCount++;
+                                if (uploadCount === filesArray.length) {
+                                    Dialog.alert("Folder '" + folderNameToCreate + "' uploaded successfully!");
+                                    if ($scope.selectedFolder && $scope.selectedFolder.id === newFolderId) {
+                                        $scope.loadFiles(newFolderId);
+                                    }
+                                }
+                            });
+                        });
+                        
+                        input.value = null; // reset input
+                    }).catch(function(err) {
+                        Dialog.alert(err.data || "Error creating folder");
+                        input.value = null;
+                    });
+                });
+            }
+        };
+
+        // Initialize
+        $scope.loadFolders();
+    });
+</script>
+</body>
+</html>
